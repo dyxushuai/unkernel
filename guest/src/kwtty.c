@@ -276,10 +276,13 @@ static int cpu_count(const char *s)
  * An SMP kernel brings its other CPUs up once boot is done, when CPU 0
  * first idles long enough (arch/wasm smp.c, kw.smp): serve once they are
  * online, so that a program the host starts right after boot sees every
- * CPU (nproc). At most 10 s; the host retries its connection meanwhile.
- * Not with nosmp, kw.smp=boot or a maxcpus= other than NR_CPUS (which
- * the kernel takes as none): the kernel brought up what it will before
- * init then, and the CPUs above maxcpus= stay offline.
+ * CPU (nproc). init starts us once boot is done, so ask for them first (a
+ * write to /proc/kwsmp returns once they are up): CPU 0's first long
+ * enough idle often came 0.1 to 0.6 s later. At most 10 s; the host
+ * retries its connection meanwhile. Not with nosmp, kw.smp=boot or a
+ * maxcpus= other than NR_CPUS (which the kernel takes as none): the
+ * kernel brought up what it will before init then, and the CPUs above
+ * maxcpus= stay offline.
  */
 static void wait_cpus(void)
 {
@@ -287,6 +290,7 @@ static void wait_cpus(void)
 	char present[64], online[64], cmdline[4096], max[16], *t;
 	cpu_set_t set;
 	long nr;
+	int fd;
 
 	read_line("/sys/devices/system/cpu/kernel_max", max, sizeof(max));
 	nr = strtol(max, NULL, 10) + 1;
@@ -295,6 +299,13 @@ static void wait_cpus(void)
 		if ((!strncmp(t, "maxcpus=", 8) && strtol(t + 8, NULL, 0) != nr) || !strcmp(t, "nosmp") ||
 		    !strcmp(t, "kw.smp=boot"))
 			return;
+	/* Older kernels have no /proc/kwsmp: wait for CPU 0's idle. */
+	fd = open("/proc/kwsmp", O_WRONLY | O_CLOEXEC);
+	if (fd >= 0) {
+		if (write(fd, "1\n", 2) < 0)
+			fprintf(stderr, "kwtty: /proc/kwsmp: %s\n", strerror(errno));
+		close(fd);
+	}
 	for (;;) {
 		read_line("/sys/devices/system/cpu/present", present, sizeof(present));
 		read_line("/sys/devices/system/cpu/online", online, sizeof(online));

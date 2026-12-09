@@ -254,7 +254,7 @@ Signed-off-by: Pooya Parsa <pooya@pi0.io>
  arch/wasm/kernel/reboot.c                |   46 +
  arch/wasm/kernel/setup.c                 |   70 ++
  arch/wasm/kernel/signal.c                |  324 ++++++
- arch/wasm/kernel/smp.c                   |  314 ++++++
+ arch/wasm/kernel/smp.c                   |  340 ++++++
  arch/wasm/kernel/sync.c                  |   35 +
  arch/wasm/kernel/sys.c                   |   27 +
  arch/wasm/kernel/syscall_table.c         |   24 +
@@ -275,7 +275,7 @@ Signed-off-by: Pooya Parsa <pooya@pi0.io>
  drivers/tty/hvc/Makefile                 |    1 +
  drivers/tty/hvc/hvc_wasm.c               |  174 +++
  scripts/Makefile.clang                   |    1 +
- 106 files changed, 10824 insertions(+)
+ 106 files changed, 10850 insertions(+)
  create mode 100644 arch/wasm/Kbuild
  create mode 100644 arch/wasm/Kconfig
  create mode 100644 arch/wasm/Kconfig.debug
@@ -8978,7 +8978,7 @@ diff --git a/arch/wasm/kernel/smp.c b/arch/wasm/kernel/smp.c
 new file mode 100644
 --- /dev/null
 +++ b/arch/wasm/kernel/smp.c
-@@ -0,0 +1,314 @@
+@@ -0,0 +1,340 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * SMP: one instance of the kernel module per CPU, each in its own host
@@ -9002,6 +9002,7 @@ new file mode 100644
 +#include <linux/delay.h>
 +#include <linux/interrupt.h>
 +#include <linux/memblock.h>
++#include <linux/proc_fs.h>
 +#include <linux/sched/mm.h>
 +#include <linux/sched/task_stack.h>
 +#include <linux/smp.h>
@@ -9027,8 +9028,11 @@ new file mode 100644
 + * timer interrupt KW_SMP_LATE_NS after its first one then (kw_smp_tick():
 + * work started right at the prompt may keep it from ever idling again), a
 + * work item brings up the rest (kw_smp_bringup_fn()); kwparkd does it
-+ * first if a park comes earlier (kw_smp_bringup_sync()). A short idle is
-+ * boot waiting for the host (a disk read in a browser), not boot done.
++ * first if a park comes earlier (kw_smp_bringup_sync()), and so does a
++ * write to /proc/kwsmp (kwtty serve, which init starts once boot is done:
++ * CPU 0's idles stay short for a while after that, its tick kept by RCU
++ * callbacks and its timers by khvcd's console poll). A short idle is boot
++ * waiting for the host (a disk read in a browser), not boot done.
 + * kw.smp=boot brings them up in smp_init(); kw.smp=NS sets the idle
 + * (default 20 ms).
 + */
@@ -9115,9 +9119,31 @@ new file mode 100644
 +{
 +	if (!READ_ONCE(kw_smp_pending))
 +		return;
++	/* Not queued again from the idle loop or the tick meanwhile. */
++	WRITE_ONCE(kw_smp_queued, true);
 +	schedule_work(&kw_smp_work);
 +	flush_work(&kw_smp_work);
 +}
++
++/* Any write brings up the other CPUs, and returns once they are up. */
++static ssize_t kw_smp_proc_write(struct file *file, const char __user *buf,
++				 size_t count, loff_t *ppos)
++{
++	kw_smp_bringup_sync();
++	return count;
++}
++
++static const struct proc_ops kw_smp_proc_ops = {
++	.proc_write	= kw_smp_proc_write,
++	.proc_lseek	= noop_llseek,
++};
++
++static int __init kw_smp_proc_init(void)
++{
++	proc_create("kwsmp", 0200, NULL, &kw_smp_proc_ops);
++	return 0;
++}
++fs_initcall(kw_smp_proc_init);
 +
 +void __init kw_smp_init_cpus(void)
 +{

@@ -46,11 +46,19 @@ The host side: js.md, CPU threads.
   the affinity mask, and a CPU is online before it is active), so `exec()`
   sees every CPU. kwparkd brings up what is left before a park cycle
   (`kw_smp_bringup_sync()`): a CPU that came up after a snapshot would
-  find no state to resume. `kw.smp=boot` brings them up in `smp_init()`;
-  `kw.smp=NS` sets the idle in ns (0: the first). `kwtty serve` polls
-  every 25 ms, longer than that idle, and does not wait with `nosmp`,
-  `kw.smp=boot` or a `maxcpus=` other than NR_CPUS (the kernel brings up
-  what it will before init then).
+  find no state to resume, and so does a write to `/proc/kwsmp` (it
+  returns once they are up). `kwtty serve`, which init starts once boot
+  is done, writes it before it polls: after boot CPU 0's idles stayed
+  under 20 ms for another 0.1 to 0.6 s, the tick kept by RCU callbacks and
+  khvcd polling the console every 10 to 30 ms, and a program the host
+  started right after `createKernel()` waited for that (4 CPUs, Node,
+  median of 8: 948 ms to its output, 509 ms with the write, 511 ms with
+  `kw.smp=boot`; 2026-12-09). `kw.smp=boot` brings them up in
+  `smp_init()`; `kw.smp=NS` sets the idle in ns (0: the first). Without
+  `/proc/kwsmp` (an older kernel) `kwtty serve` polls every 25 ms,
+  longer than that idle; it does not wait with `nosmp`, `kw.smp=boot` or
+  a `maxcpus=` other than NR_CPUS (the kernel brings up what it will
+  before init then).
 - **The data-segment flag.** With a shared memory every instance's start
   function initialises the passive data segments unless the word
   `__wasm_init_memory_flag` is 2. wasm-ld places it past `_end`, in memory

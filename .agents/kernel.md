@@ -91,7 +91,7 @@ kernel/build.sh patches  # kernel/tools/export-patches.sh: the patches and serie
 | entry, task switch, `kw_resume`, `kw_secondary_entry`, `kw_secondary_resume` | `arch/wasm/kernel/entry.S`, `process.c` |
 | user-mode loop (`kw_run` slices, IRQ and timer checks, yield) | `arch/wasm/kernel/traps.c` (`KW_SLICE` 200000, `KW_ENTRY_COST` 1000, `KW_YIELD_NS` 20 ms) |
 | parking, `/proc/kwpark` | `arch/wasm/kernel/park.c`, `asm/park.h`, `include/linux/kw_park.h` |
-| SMP: CPU bring-up, `kw_host_call()`; IPIs; waits | `arch/wasm/kernel/smp.c`, `irq.c`, `wait.c` |
+| SMP: CPU bring-up, `/proc/kwsmp`, `kw_host_call()`; IPIs; waits | `arch/wasm/kernel/smp.c`, `irq.c`, `wait.c` |
 | WASI wrappers, `wasi_ptr()` | `arch/wasm/kernel/wasi.c` |
 | sync IRQ | `arch/wasm/kernel/sync.c` |
 | kwemu glue, ABI check, `kw_cpu_storage` | `arch/wasm/mm/tlb.c` |
